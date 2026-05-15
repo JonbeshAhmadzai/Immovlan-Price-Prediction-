@@ -4,23 +4,31 @@ Model training script for the Immovlan price prediction project.
 This script:
 - Loads engineered features from feature_engineering.py
 - Splits the data into train and test sets
-- Builds a preprocessing + XGBoost pipeline
+- Builds a preprocessing + Random Forest pipeline
 - Trains the model
 - Evaluates performance
 - Prints feature importance
 """
 
 import pandas as pd
+from pathlib import Path
+import sys
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import RandomizedSearchCV, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
-from xgboost import XGBRegressor
 
-from feature_engineering import prepare_model_data
+BASE_DIR = Path(__file__).resolve().parent.parent
+sys.path.append(str(BASE_DIR))
 
+from preprocessing.feature_engineering import prepare_model_data
+
+ARTIFACTS_DIR = BASE_DIR /"artifacts"/"models"
+ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+MODEL_OUTPUT_PATH = ARTIFACTS_DIR / "random_forest_pipeline.pkl"
 
 def build_preprocessor(numeric_cols, categorical_cols):
     """Build preprocessing pipelines for numeric and categorical features."""
@@ -47,21 +55,15 @@ def build_preprocessor(numeric_cols, categorical_cols):
     return preprocessor
 
 
-def build_xgboost_pipeline(preprocessor):
-    """Create an XGBoost pipeline."""
+def build_random_forest_pipeline(preprocessor):
+    """Create a Random Forest pipeline."""
     model = Pipeline(
         steps=[
             ("preprocessor", preprocessor),
             (
                 "regressor",
-                XGBRegressor(
-                    objective="reg:squarederror",
+                RandomForestRegressor(
                     random_state=42,
-                    n_estimators=500,
-                    learning_rate=0.05,
-                    max_depth=6,
-                    subsample=0.8,
-                    colsample_bytree=0.8,
                     n_jobs=-1,
                 ),
             ),
@@ -71,15 +73,14 @@ def build_xgboost_pipeline(preprocessor):
     return model
 
 
-def tune_xgboost(model, X_train, y_train):
-    """Tune XGBoost hyperparameters using RandomizedSearchCV."""
+def tune_random_forest(model, X_train, y_train):
+    """Tune Random Forest hyperparameters using RandomizedSearchCV."""
     param_grid = {
-        "regressor__n_estimators": [300, 500, 700],
-        "regressor__learning_rate": [0.01, 0.03, 0.05, 0.1],
-        "regressor__max_depth": [4, 6, 8, 10],
-        "regressor__subsample": [0.7, 0.8, 0.9, 1.0],
-        "regressor__colsample_bytree": [0.7, 0.8, 0.9, 1.0],
-        "regressor__min_child_weight": [1, 3, 5],
+        "regressor__n_estimators": [300, 500, 700, 900],
+        "regressor__max_depth": [10, 20, 30, None],
+        "regressor__min_samples_split": [2, 5, 10],
+        "regressor__min_samples_leaf": [1, 2, 4],
+        "regressor__max_features": ["sqrt", "log2"],
     }
 
     search = RandomizedSearchCV(
@@ -122,14 +123,14 @@ def evaluate_model(model, X_train, X_test, y_train, y_test):
 
 
 def print_feature_importance(model):
-    """Print top feature importances from the XGBoost model."""
-    xgb = model.named_steps["regressor"]
+    """Print top feature importances from the Random Forest model."""
+    rf = model.named_steps["regressor"]
     feature_names = model.named_steps["preprocessor"].get_feature_names_out()
 
     importance_df = pd.DataFrame(
         {
             "feature": feature_names,
-            "importance": xgb.feature_importances_,
+            "importance": rf.feature_importances_,
         }
     ).sort_values("importance", ascending=False)
 
@@ -138,7 +139,7 @@ def print_feature_importance(model):
 
 
 def main():
-    """Run the full XGBoost training pipeline."""
+    """Run the full Random Forest training pipeline."""
     X, y, numeric_cols, categorical_cols = prepare_model_data()
 
     print("Feature matrix shape:", X.shape)
@@ -154,9 +155,9 @@ def main():
     )
 
     preprocessor = build_preprocessor(numeric_cols, categorical_cols)
-    model = build_xgboost_pipeline(preprocessor)
+    model = build_random_forest_pipeline(preprocessor)
 
-    model = tune_xgboost(model, X_train, y_train)
+    model = tune_random_forest(model, X_train, y_train)
     evaluate_model(model, X_train, X_test, y_train, y_test)
     print_feature_importance(model)
 

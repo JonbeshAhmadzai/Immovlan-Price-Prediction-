@@ -5,21 +5,30 @@ This script:
 - Loads engineered features from feature_engineering.py
 - Splits the data into train and test sets
 - Builds a preprocessing + LightGBM pipeline
-- Tunes the model with RandomizedSearchCV
 - Evaluates performance
 - Prints feature importance
 """
 
 import pandas as pd
+from pathlib import Path
+import sys
 from lightgbm import LGBMRegressor
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import RandomizedSearchCV, train_test_split
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-from feature_engineering import prepare_model_data
+BASE_DIR = Path(__file__).resolve().parent.parent
+sys.path.append(str(BASE_DIR))
+
+from preprocessing.feature_engineering import prepare_model_data
+
+ARTIFACTS_DIR = BASE_DIR /"artifacts"/"models"
+ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+MODEL_OUTPUT_PATH = ARTIFACTS_DIR / "lightgbm_pipeline.pkl"
+
 
 
 def build_preprocessor(numeric_cols, categorical_cols):
@@ -67,39 +76,6 @@ def build_lightgbm_pipeline(preprocessor):
     )
 
     return model
-
-
-def tune_lightgbm(model, X_train, y_train):
-    """Tune LightGBM hyperparameters using RandomizedSearchCV."""
-    param_grid = {
-        "regressor__n_estimators": [300, 500, 700, 900],
-        "regressor__learning_rate": [0.01, 0.03, 0.05, 0.1],
-        "regressor__num_leaves": [15, 31, 63, 127],
-        "regressor__max_depth": [-1, 5, 10, 15, 20],
-        "regressor__min_child_samples": [10, 20, 30, 50],
-        "regressor__subsample": [0.7, 0.8, 0.9, 1.0],
-        "regressor__colsample_bytree": [0.7, 0.8, 0.9, 1.0],
-        "regressor__reg_alpha": [0.0, 0.1, 0.5, 1.0],
-        "regressor__reg_lambda": [0.0, 0.1, 0.5, 1.0],
-    }
-
-    search = RandomizedSearchCV(
-        estimator=model,
-        param_distributions=param_grid,
-        n_iter=20,
-        cv=3,
-        scoring="r2",
-        n_jobs=-1,
-        random_state=42,
-        verbose=1,
-    )
-
-    search.fit(X_train, y_train)
-
-    print("\nBest parameters:")
-    print(search.best_params_)
-
-    return search.best_estimator_
 
 
 def evaluate_model(model, X_train, X_test, y_train, y_test):
@@ -157,7 +133,9 @@ def main():
     preprocessor = build_preprocessor(numeric_cols, categorical_cols)
     model = build_lightgbm_pipeline(preprocessor)
 
-    model = tune_lightgbm(model, X_train, y_train)
+    print("\nTraining LightGBM model...")
+    model.fit(X_train, y_train)
+
     evaluate_model(model, X_train, X_test, y_train, y_test)
     print_feature_importance(model)
 

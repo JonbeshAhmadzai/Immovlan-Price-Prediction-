@@ -24,15 +24,12 @@ import pandas as pd
 from geopy.distance import geodesic
 from geopy.geocoders import Nominatim
 
-# ===============================
-# PATHS
-# ===============================
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "Data"
+DATA_DIR = BASE_DIR/"data"
 
-INPUT_PATH = DATA_DIR / "immovlan_dataset_cleaned.csv"
-ZIP_COORDS_PATH = DATA_DIR / "zip_coordinates.csv"
-OUTPUT_PATH = DATA_DIR / "immovlan_dataset_with_coordinates.csv"
+INPUT_PATH = DATA_DIR/"raw"/"immovlan_dataset_cleaned.csv"
+ZIP_COORDS_PATH = DATA_DIR/"processed"/"zip_coordinates.csv"
+OUTPUT_PATH = DATA_DIR/"processed/immovlan_dataset_with_coordinates.csv"
 
 # ===============================
 # CONFIG
